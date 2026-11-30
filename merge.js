@@ -7,6 +7,52 @@ import { stripBodyweightNote } from './training.js';
 // 表記ゆれ（前後の空白・全角半角・大文字小文字）を同じ名前として扱う
 export const normalizeName = (name) => name.normalize('NFKC').trim().toLowerCase();
 
+// 日付は UTC の日で数える。時差や夏時間で日がずれず、文字列にもそのまま戻せる
+const dayNumber = (date) => Date.parse(`${date}T00:00:00Z`) / 86400000;
+const addDays = (date, days) => new Date((dayNumber(date) + days) * 86400000).toISOString().slice(0, 10);
+// 月曜を 0 とした曜日
+export const mondayIndex = (date) => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+
+// big3-tracker の計画は種目 id が plan- で始まる
+const isPlan = (data) => Array.isArray(data.exercises)
+  && data.exercises.length > 0
+  && data.exercises.every((row) => typeof row.id === 'string' && row.id.startsWith('plan-'));
+
+// 計画の日を7日周期で day1, day2 にまとめる。weekday は元の日付の曜日（月=0）
+export function planDays(days) {
+  if (days.length === 0) return [];
+  const start = days.map((day) => day.date).sort()[0];
+  const groups = new Map();
+  for (const day of days) {
+    const index = ((dayNumber(day.date) - dayNumber(start)) % 7 + 7) % 7;
+    const group = groups.get(index) ?? { index, days: 0, sets: 0 };
+    group.days += 1;
+    group.sets += toRows([day]).length;
+    groups.set(index, group);
+  }
+  return [...groups.values()]
+    .sort((a, b) => a.index - b.index)
+    .map((group) => ({ ...group, weekday: (mondayIndex(start) + group.index) % 7 }));
+}
+
+// 計画の day ごとに曜日を置き直す。1つ目の day を基準に、選んだ順で週の中へ並べる
+// weekdays は day index を添字にした曜日（月=0）
+export function shiftPlanDays(days, weekdays) {
+  if (days.length === 0) return [];
+  const start = days.map((day) => day.date).sort()[0];
+  const startIndex = mondayIndex(start);
+  const anchor = weekdays[0] ?? startIndex;
+  // 1つ目の day は元の開始日以降で、選んだ曜日が最初に来る日に置く
+  const anchorDate = addDays(start, (anchor - startIndex + 7) % 7);
+  return days.map((day) => {
+    const offset = dayNumber(day.date) - dayNumber(start);
+    const index = ((offset % 7) + 7) % 7;
+    const week = Math.floor(offset / 7);
+    const target = weekdays[index] ?? (startIndex + index) % 7;
+    return { ...day, date: addDays(anchorDate, week * 7 + ((target - anchor + 7) % 7)) };
+  });
+}
+
 // ファイルやクリップボードの JSON をインポート用の形にする。形が違えば理由を投げる
 export function parseImport(text) {
   let data;
@@ -18,7 +64,9 @@ export function parseImport(text) {
   // 古い版のファイルは連鎖で最新の形に上げる（docs/migration.md）
   const file = migrateFile(data);
   // 画面とマージは行で扱うので、日を開いて渡す
-  return { ...file, workoutSets: toRows(file.workoutDays) };
+  const workoutSets = toRows(file.workoutDays);
+  // 計画は取り込み前に曜日を選べるようにする
+  return isPlan(data) ? { ...file, workoutSets, plan: planDays(file.workoutDays) } : { ...file, workoutSets };
 }
 
 export const exerciseKey = (row) => normalizeName(row.name);

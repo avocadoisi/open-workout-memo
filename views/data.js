@@ -1,21 +1,28 @@
 import { getAll, put, exportAll, clearAll, mergeAll, replaceAll } from '../db.js';
-import { normalizeName, parseImport } from '../merge.js';
+import { normalizeName, parseImport, shiftPlanDays } from '../merge.js';
+import { toRows } from '../day.js';
 import { byId, el, iconButton, option, setStatus } from '../dom.js';
 import { currentTitle } from '../prefs.js';
-import { partRank, todayString, unitLabel } from '../training.js';
+import { WEEKDAYS, partRank, todayString, unitLabel } from '../training.js';
 
 export const view = { id: 'data', label: 'データ', mount };
 
 let exercises = [];
 let metricDefs = [];
-// 読み込み待ちのインポート内容
+// 読み込み待ちのインポート内容と、曜日を選んだあとの行
 let pending = null;
+let pendingLabel = '';
+let importSets = [];
 // 削除中に二度送信されないようにする
 let clearing = false;
 
 function finishImport() {
   pending = null;
+  pendingLabel = '';
+  importSets = [];
   byId('import-actions').hidden = true;
+  byId('import-days').hidden = true;
+  byId('import-days').replaceChildren();
   byId('import-summary').textContent = '';
   reloadAll();
 }
@@ -65,6 +72,7 @@ function buildDataSection() {
       el('input', { type: 'file', id: 'import-file', accept: 'application/json,.json' })),
     el('div', { id: 'import-actions', hidden: '' },
       el('p', { id: 'import-summary', class: 'hint' }),
+      el('div', { id: 'import-days', class: 'import-days', hidden: '' }),
       el('div', { class: 'form-actions' },
         el('button', { type: 'button', id: 'import-merge', text: 'マージ' }),
         el('button', { type: 'button', id: 'import-replace', class: 'danger', text: '全置換' }),
@@ -191,12 +199,63 @@ async function renderMetricLogs() {
   }));
 }
 
+function chosenWeekdays() {
+  const weekdays = [];
+  for (const select of byId('import-days').querySelectorAll('select')) {
+    weekdays[Number(select.dataset.index)] = Number(select.value);
+  }
+  return weekdays;
+}
+
+function updateImportSummary() {
+  const dates = importSets.map((row) => row.date).sort();
+  const range = pending.plan?.length && dates.length ? `（${dates[0]}〜${dates[dates.length - 1]}）` : '';
+  byId('import-summary').textContent =
+    `${pendingLabel}: 種目 ${pending.exercises.length}・セット ${importSets.length}・指標 ${pending.metricDefs.length}・記録 ${pending.metricLogs.length}${range}`;
+}
+
+// 計画の day ごとに曜日を選ばせる。既定は計画の日付の曜日のまま
+function renderImportDays() {
+  const host = byId('import-days');
+  if (!pending?.plan?.length) {
+    host.hidden = true;
+    host.replaceChildren();
+    return;
+  }
+  host.replaceChildren(
+    el('p', { class: 'hint', text: '計画の day ごとの曜日を選べます' }),
+    ...pending.plan.map((group) => {
+      const select = el('select', { 'data-index': String(group.index), 'aria-label': `day${group.index + 1} の曜日` },
+        ...WEEKDAYS.map((label, index) => el('option', {
+          value: String(index),
+          text: label,
+          ...(index === group.weekday ? { selected: '' } : {}),
+        })),
+      );
+      select.addEventListener('change', () => {
+        importSets = toRows(shiftPlanDays(pending.workoutDays, chosenWeekdays()));
+        updateImportSummary();
+      });
+      return el('label', {}, `day${group.index + 1}`, select);
+    }),
+  );
+  host.hidden = false;
+}
+
+function planWeekdayError() {
+  const weekdays = chosenWeekdays().filter((value) => value !== undefined);
+  return new Set(weekdays).size === weekdays.length ? '' : 'day ごとに違う曜日を選んでください';
+}
+
 // ファイルでもクリップボードでも、読み込んだ内容は同じ確認（マージ / 全置換）に進む
 function showImport(data, label) {
   pending = data;
-  byId('import-summary').textContent = `${label}: 種目 ${data.exercises.length}・セット ${data.workoutSets.length}・指標 ${data.metricDefs.length}・記録 ${data.metricLogs.length}`;
+  pendingLabel = label;
+  importSets = data.workoutSets;
+  renderImportDays();
+  updateImportSummary();
   byId('import-actions').hidden = false;
-  setStatus('マージか全置換かを選んでください');
+  setStatus(data.plan?.length ? '曜日を確かめて、マージか全置換かを選んでください' : 'マージか全置換かを選んでください');
 }
 
 async function reloadAll() {
@@ -308,9 +367,14 @@ function wireEvents() {
 
   byId('import-merge').addEventListener('click', async () => {
     if (!pending) return;
+    const error = planWeekdayError();
+    if (error) {
+      setStatus(error, true);
+      return;
+    }
     let counts;
     try {
-      counts = await mergeAll(pending);
+      counts = await mergeAll({ ...pending, workoutSets: importSets });
     } catch (error) {
       setStatus(`インポートに失敗しました: ${error.message}`, true);
       return;
@@ -323,9 +387,14 @@ function wireEvents() {
 
   byId('import-replace').addEventListener('click', async () => {
     if (!pending) return;
-    if (!window.confirm(`いまのデータをすべて消して、${pending.workoutSets.length} セットで置き換えます。元に戻せません。よろしいですか？`)) return;
+    const error = planWeekdayError();
+    if (error) {
+      setStatus(error, true);
+      return;
+    }
+    if (!window.confirm(`いまのデータをすべて消して、${importSets.length} セットで置き換えます。元に戻せません。よろしいですか？`)) return;
     try {
-      await replaceAll(pending);
+      await replaceAll({ ...pending, workoutSets: importSets });
     } catch (error) {
       setStatus(`インポートに失敗しました: ${error.message}`, true);
       return;
