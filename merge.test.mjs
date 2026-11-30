@@ -7,9 +7,11 @@ import {
   mergeRows,
   metricDefKey,
   parseImport,
+  planDays,
   planMerge,
   remapIds,
   setKey,
+  shiftPlanDays,
 } from './merge.js';
 
 const set = (id, over = {}) => ({ id, date: '2026-08-04', exerciseId: 'ex-squat', weight: 80, reps: 5, memo: '', ...over });
@@ -152,6 +154,75 @@ test('planMerge は読み替えた種目の id で記録を足す', () => {
   assert.deepEqual(write.workoutSets, [set('b1', { exerciseId: 'ex-squat' })]);
   assert.equal(counts.workoutSets.added, 1);
   assert.equal(counts.exercises.added, 0);
+});
+
+const planDay = (date, salt = 'p') => ({ date, salt, blocks: [{ e: 'plan-squat', s: [[100, 6]] }] });
+
+test('planDays は計画の日を7日周期で day にまとめ、元の曜日を返す', () => {
+  const days = [
+    planDay('2026-08-03', 'a'), // 月
+    planDay('2026-08-04', 'b'), // 火
+    planDay('2026-08-10', 'c'),
+    planDay('2026-08-11', 'd'),
+  ];
+
+  assert.deepEqual(planDays(days), [
+    { index: 0, days: 2, sets: 2, weekday: 0 },
+    { index: 1, days: 2, sets: 2, weekday: 1 },
+  ]);
+});
+
+test('shiftPlanDays は day ごとに選んだ曜日へ、週の並びを保ったまま置き直す', () => {
+  const days = [
+    planDay('2026-08-03', 'a'),
+    planDay('2026-08-04', 'b'),
+    planDay('2026-08-10', 'c'),
+    planDay('2026-08-11', 'd'),
+  ];
+  const weekdays = [];
+  weekdays[0] = 0; // 月
+  weekdays[1] = 3; // 木
+
+  assert.deepEqual(shiftPlanDays(days, weekdays).map((day) => day.date), [
+    '2026-08-03', '2026-08-06', '2026-08-10', '2026-08-13',
+  ]);
+});
+
+test('shiftPlanDays は選んだ順が週をまたいでも、1つ目の day から順に並べる', () => {
+  const days = [planDay('2026-08-03', 'a'), planDay('2026-08-04', 'b')];
+  const weekdays = [];
+  weekdays[0] = 6; // 日
+  weekdays[1] = 1; // 火
+
+  assert.deepEqual(shiftPlanDays(days, weekdays).map((day) => day.date), ['2026-08-09', '2026-08-11']);
+});
+
+test('shiftPlanDays は選ばなかった day を元の日付のまま残す', () => {
+  const days = [planDay('2026-08-04', 'b')];
+  assert.deepEqual(shiftPlanDays(days, []).map((day) => day.date), ['2026-08-04']);
+});
+
+test('parseImport は big3-tracker の計画に day のまとまりを付ける', () => {
+  const data = {
+    schemaVersion: 1,
+    exercises: [{ id: 'plan-squat', name: 'スクワット', bodyPart: '脚', archived: false }],
+    workoutSets: [
+      { id: 'plan-2026-08-03-squat-1', date: '2026-08-03', exerciseId: 'plan-squat', weight: 100, reps: 6 },
+      { id: 'plan-2026-08-04-squat-1', date: '2026-08-04', exerciseId: 'plan-squat', weight: 80, reps: 8 },
+      { id: 'plan-2026-08-10-squat-1', date: '2026-08-10', exerciseId: 'plan-squat', weight: 100, reps: 6 },
+      { id: 'plan-2026-08-11-squat-1', date: '2026-08-11', exerciseId: 'plan-squat', weight: 80, reps: 8 },
+    ],
+    metricDefs: [],
+    metricLogs: [],
+  };
+
+  const parsed = parseImport(JSON.stringify(data));
+
+  assert.equal(parsed.workoutSets.length, 4);
+  assert.deepEqual(parsed.plan, [
+    { index: 0, days: 2, sets: 2, weekday: 0 },
+    { index: 1, days: 2, sets: 2, weekday: 1 },
+  ]);
 });
 
 test('parseImport は v1 のファイルを最新の形に上げて返す', () => {
