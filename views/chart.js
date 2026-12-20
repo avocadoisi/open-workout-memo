@@ -19,11 +19,12 @@ const CSS = `
 .chart-box { position: relative; height: ${CHART_HEIGHT}px; cursor: zoom-in; }
 .chart-box[hidden] { display: none; }
 .chart-empty { margin: 0; color: var(--fg-soft); font-size: 0.875rem; }
-.chart-zoom { position: fixed; inset: 0; z-index: 30; display: grid; grid-template-rows: auto 1fr auto; gap: 0.5rem; padding: 0.75rem; background: var(--bg); }
-.zoom-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.zoom-head p { margin: 0; font-weight: 700; }
-.zoom-frame { position: relative; overflow: hidden; touch-action: none; cursor: grab; }
-.zoom-hint { margin: 0; color: var(--fg-soft); font-size: 0.75rem; text-align: center; }
+.chart-zoom { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 30; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem; background: var(--bg); overflow: hidden; }
+.zoom-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex: none; min-width: 0; }
+.zoom-head p { margin: 0; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zoom-head .icon-btn { flex: none; }
+.zoom-frame { position: relative; flex: 1; min-height: 0; min-width: 0; overflow: hidden; touch-action: none; cursor: grab; }
+.zoom-hint { margin: 0; color: var(--fg-soft); font-size: 0.75rem; text-align: center; flex: none; }
 `;
 
 const pad2 = (value) => String(value).padStart(2, '0');
@@ -288,8 +289,24 @@ async function mount(container) {
       draw();
     });
 
+    // ピンチで画面を拡大している間は visual viewport に合わせ、
+    // 固定配置のダイアログごと閉じるボタンを常に表示領域内に収める
+    const viewport = window.visualViewport;
+    const fitViewport = () => {
+      if (!viewport) return;
+      overlay.style.left = `${viewport.offsetLeft}px`;
+      overlay.style.top = `${viewport.offsetTop}px`;
+      overlay.style.width = `${viewport.width}px`;
+      overlay.style.height = `${viewport.height}px`;
+    };
+    fitViewport();
+    viewport?.addEventListener('resize', fitViewport);
+    viewport?.addEventListener('scroll', fitViewport);
+
     const close = () => {
       document.removeEventListener('keydown', onKey);
+      viewport?.removeEventListener('resize', fitViewport);
+      viewport?.removeEventListener('scroll', fitViewport);
       document.body.style.overflow = '';
       zoomChart.destroy();
       overlay.remove();
@@ -301,6 +318,7 @@ async function mount(container) {
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     document.body.append(overlay);
+    fitViewport();
   }
 
   function update(part, points, { unit, kind, empty }) {
