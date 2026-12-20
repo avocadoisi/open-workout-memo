@@ -1,7 +1,8 @@
 import { getAll } from '../db.js';
 import { el, option, setTable } from '../dom.js';
 import { buildCalendarGrid, buildCalendarNav, calendarYears, dateKey, monthPrefix } from '../calendar.js';
-import { bestSet, exerciseKeptInPart, exercisesForPart, formatDate, groupSets, groupTitle, orderKey, rmText, setSummary, sortByTrainingDays, sortParts, todayString, volumeOf } from '../training.js';
+import { chartOptions, dateLabel, withAlpha } from '../charting.js';
+import { bestSet, dailyBest1RMs, exerciseKeptInPart, exercisesForPart, formatDate, groupSets, groupTitle, orderKey, rmText, setSummary, sortByTrainingDays, sortParts, todayString, volumeOf } from '../training.js';
 
 export const view = { id: 'history', label: '履歴', mount };
 
@@ -30,6 +31,10 @@ const CSS = `
 .hist-detail .group h4 { margin: 0.5rem 0 0.25rem; font-size: 0.9rem; }
 .hist-empty { margin: 0; opacity: 0.7; }
 .hist-more { margin: 1rem 0 0; padding: 0.5rem 0.75rem; font-size: 0.875rem; }
+.hist-chart { margin: 0 0 1rem; padding: 0.5rem 0.6rem; background: var(--gb-bg0-hard); border: 1px solid var(--border); border-radius: 8px; }
+.hist-chart h3 { margin: 0 0 0.25rem; color: var(--fg-soft); font-size: 0.75rem; font-weight: 400; }
+.hist-chart-box { position: relative; height: 120px; }
+.hist-chart-empty { margin: 0; color: var(--fg-soft); font-size: 0.8rem; }
 `;
 
 let grid;
@@ -42,6 +47,7 @@ let exPartSelect;
 let navRow;
 let modeSelect;
 let detailSection;
+let rmChart = null;
 
 async function load() {
   const [sets, exercises] = await Promise.all([getAll('workoutSet'), getAll('exercise')]);
@@ -133,7 +139,7 @@ function buildExerciseHistory() {
   const section = el('section', { class: 'hist-detail' }, el('h2', { text: `${name} の履歴` }));
   if (groupsByDate.size === 0) {
     section.append(el('p', { class: 'hist-empty', text: '記録なし' }));
-    return section;
+    return { section, chart: null };
   }
 
   const sets = [...groupsByDate.values()].flatMap((groups) => groups.flatMap((group) => group.sets));
@@ -159,8 +165,26 @@ function buildExerciseHistory() {
       ...groups.map((group) => setTable(group.sets)),
     ));
   }
+  const rmPoints = dailyBest1RMs(sets);
+  let rmCanvas = null;
+  if (rmPoints.length > 0) {
+    let content;
+    if (typeof window.Chart === 'function') {
+      rmCanvas = el('canvas', { 'aria-label': `${name} の 1RM換算の推移` });
+      content = [el('div', { class: 'hist-chart-box' }, rmCanvas)];
+    } else {
+      content = [el('p', { class: 'hist-chart-empty', text: 'グラフを描画できませんでした' })];
+    }
+    section.append(el('div', { class: 'hist-chart' },
+      el('h3', { text: '1RM換算の推移' }),
+      ...content,
+    ));
+  }
   appendMore(section, groupsByDate);
-  return section;
+  return {
+    section,
+    chart: rmCanvas ? { canvas: rmCanvas, points: rmPoints } : null,
+  };
 }
 
 // 選んだ部位のセットを日付の新しい順に、日ごとに種目でまとめる
@@ -248,11 +272,46 @@ function render() {
   grid.replaceWith(nextGrid);
   grid = nextGrid;
 
-  let next = buildDetail();
-  if (state.mode === 'exercise') next = buildExerciseHistory();
-  if (state.mode === 'part') next = buildPartHistory();
+  let next;
+  let chart = null;
+  if (state.mode === 'exercise') {
+    const history = buildExerciseHistory();
+    next = history.section;
+    chart = history.chart;
+  } else if (state.mode === 'part') {
+    next = buildPartHistory();
+  } else {
+    next = buildDetail();
+  }
+  rmChart?.destroy();
+  rmChart = null;
   detailSection.replaceWith(next);
   detailSection = next;
+  if (chart) rmChart = mountRmChart(chart.canvas, chart.points);
+}
+
+function mountRmChart(canvas, points) {
+  const Chart = window.Chart;
+  Chart.defaults.font.family = 'system-ui, -apple-system, "Hiragino Sans", sans-serif';
+  const { colors, options } = chartOptions('kg', 'line');
+  return new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels: points.map((point) => dateLabel(point.date)),
+      datasets: [{
+        data: points.map((point) => point.value),
+        borderColor: colors.line,
+        backgroundColor: withAlpha(colors.line, 0.12),
+        fill: true,
+        borderWidth: 2,
+        pointBackgroundColor: colors.line,
+        pointRadius: points.length > 60 ? 0 : 3,
+        pointHoverRadius: 5,
+        tension: 0.25,
+      }],
+    },
+    options,
+  });
 }
 
 async function changeMonth(delta) {
