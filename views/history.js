@@ -158,13 +158,6 @@ function buildExerciseHistory() {
     ),
   ));
 
-  for (const [date, groups] of recentDays(groupsByDate)) {
-    const list = groups.flatMap((group) => group.sets);
-    section.append(el('div', { class: 'group' },
-      el('h3', { text: `${formatDate(date)} ベスト ${rmText(bestSet(list))}・ボリューム ${volumeOf(list)} kg` }),
-      ...groups.map((group) => setTable(group.sets)),
-    ));
-  }
   const rmPoints = dailyBest1RMs(sets);
   let rmCanvas = null;
   if (rmPoints.length > 0) {
@@ -178,6 +171,14 @@ function buildExerciseHistory() {
     section.append(el('div', { class: 'hist-chart' },
       el('h3', { text: '1RM換算の推移' }),
       ...content,
+    ));
+  }
+
+  for (const [date, groups] of recentDays(groupsByDate)) {
+    const list = groups.flatMap((group) => group.sets);
+    section.append(el('div', { class: 'group' },
+      el('h3', { text: `${formatDate(date)} ベスト ${rmText(bestSet(list))}・ボリューム ${volumeOf(list)} kg` }),
+      ...groups.map((group) => setTable(group.sets)),
     ));
   }
   appendMore(section, groupsByDate);
