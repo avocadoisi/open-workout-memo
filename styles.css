@@ -648,6 +648,122 @@ button:active {
   flex: 1;
 }
 
+/* 日付は共通カレンダーから選ぶ。選択中の日付をボタンに出す */
+.date-field {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.cal-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  color: var(--fg);
+  text-align: left;
+  background: var(--bg-soft);
+  border-color: var(--border);
+}
+
+.cal-trigger svg {
+  flex: none;
+}
+
+.cal-panel {
+  padding: 0.5rem;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+/* 記録と履歴で共通のカレンダー */
+.cal-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.cal-nav button {
+  padding: 0.4rem 0.6rem;
+  font-size: 0.875rem;
+}
+
+.cal-month {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  font-weight: 700;
+}
+
+.cal-year {
+  width: auto;
+  padding: 0.2rem 0.3rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.cal-wd {
+  padding: 0.25rem 0;
+  text-align: center;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.cal-blank {
+  aspect-ratio: 1;
+}
+
+.cal-day {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  font-size: 0.875rem;
+}
+
+.cal-day.has-record {
+  font-weight: 700;
+}
+
+.cal-day.today {
+  border-color: var(--accent);
+}
+
+.cal-day.selected {
+  color: var(--accent-fg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.cal-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.cal-day.selected .cal-dot {
+  background: var(--accent-fg);
+}
+
 /* 書き出しの文字は途中で折らず、入りきらなければ行を分ける */
 .export-actions {
   flex-wrap: wrap;

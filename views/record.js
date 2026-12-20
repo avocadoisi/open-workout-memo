@@ -1,6 +1,7 @@
 import { getAll, put, putMany, remove } from '../db.js';
 import { byId, el, iconButton, option, setStatus, setTable } from '../dom.js';
 import {
+  formatDate,
   groupSets,
   groupStats,
   groupTitle,
@@ -18,6 +19,7 @@ import {
 } from '../training.js';
 import { icon } from '../icons.js';
 import { lastSelection, rememberSelection } from '../prefs.js';
+import { buildCalendarGrid, buildCalendarNav, calendarYears, monthOf } from '../calendar.js';
 import { insertAfter, moveItem, orderForSave, persistSetOrder } from './order.js';
 // 並び順の設定キーは views/settings.js と共有する（prefs.js を介さない）
 function newestFirst() {
@@ -43,12 +45,96 @@ let displayGroups = [];
 let movingGroups = false;
 // 編集開始や保存の待機中にコピーが入ったら、古い処理の続きを捨てるための番号
 let formRevision = 0;
+// 日付カレンダーに表示中の年月と開閉状態
+let calendarYear = 0;
+let calendarMonth = 0;
+let calendarOpen = false;
+
+function setDate(date) {
+  byId('set-date').value = date;
+  byId('set-date-label').textContent = formatDate(date);
+}
+
+function closeCalendar() {
+  calendarOpen = false;
+  byId('set-calendar').hidden = true;
+  byId('set-date-button').setAttribute('aria-expanded', 'false');
+}
+
+function renderCalendar() {
+  const panel = byId('set-calendar');
+  if (!panel) return;
+  // 記録のある日は種目や部位の絞り込みに関係なく、すべてドットで示す
+  const marked = new Set(allSets.map((set) => set.date));
+  const years = calendarYears(allSets, new Date().getFullYear(), calendarYear);
+  panel.replaceChildren(
+    buildCalendarNav({
+      year: calendarYear,
+      month: calendarMonth,
+      years,
+      onPrev: () => shiftCalendarMonth(-1),
+      onNext: () => shiftCalendarMonth(1),
+      onYear: (year) => {
+        calendarYear = year;
+        renderCalendar();
+      },
+      onToday: () => chooseDate(todayString()),
+    }),
+    buildCalendarGrid({
+      year: calendarYear,
+      month: calendarMonth,
+      marked,
+      selected: byId('set-date').value,
+      onSelect: chooseDate,
+    }),
+  );
+}
+
+function shiftCalendarMonth(delta) {
+  const moved = new Date(calendarYear, calendarMonth + delta, 1);
+  calendarYear = moved.getFullYear();
+  calendarMonth = moved.getMonth();
+  renderCalendar();
+}
+
+function chooseDate(date) {
+  setDate(date);
+  closeCalendar();
+  renderSets();
+}
+
+function toggleCalendar() {
+  if (calendarOpen) {
+    closeCalendar();
+    return;
+  }
+  const { year, month } = monthOf(byId('set-date').value);
+  calendarYear = year;
+  calendarMonth = month;
+  calendarOpen = true;
+  byId('set-calendar').hidden = false;
+  byId('set-date-button').setAttribute('aria-expanded', 'true');
+  renderCalendar();
+}
 
 function buildForm() {
   return el('section', {},
     el('h2', { text: 'セットを記録' }),
     el('form', { id: 'set-form' },
-      el('label', {}, '日付', el('input', { type: 'date', id: 'set-date', required: '' })),
+      el('div', { class: 'date-field' },
+        el('span', { class: 'date-field-label', text: '日付' }),
+        el('input', { type: 'hidden', id: 'set-date' }),
+        el('button', {
+          type: 'button',
+          id: 'set-date-button',
+          class: 'cal-trigger',
+          'aria-expanded': 'false',
+          'aria-controls': 'set-calendar',
+        },
+        el('span', { id: 'set-date-label' }),
+        icon('calendar')),
+        el('div', { id: 'set-calendar', class: 'cal-panel', hidden: '' }),
+      ),
       el('label', {}, '部位', el('select', { id: 'set-part' })),
       el('label', {}, '種目',
         el('div', { class: 'with-action' },
@@ -216,6 +302,8 @@ async function renderSets() {
   }
   displayGroups = groups;
   list.replaceChildren(...groups.map((group, index) => buildGroup(group, index)));
+  // カレンダーを開いたままセットを増減したときも、記録のドットを追従させる
+  if (calendarOpen) renderCalendar();
 }
 
 function buildExportCard(date, groups) {
@@ -275,7 +363,12 @@ async function startEditing(set) {
   const revision = ++formRevision;
   editingId = set.id;
   editingOrder = set.order;
-  byId('set-date').value = set.date;
+  setDate(set.date);
+  if (calendarOpen) {
+    const shown = monthOf(set.date);
+    calendarYear = shown.year;
+    calendarMonth = shown.month;
+  }
   await renderSets();
   // 待っている間にコピーや別の編集が始まったら、こちらの続きは捨てる
   if (revision !== formRevision) return;
@@ -421,7 +514,7 @@ function wireEvents() {
 
   byId('set-bodyweight').addEventListener('change', applyBodyweight);
 
-  byId('set-date').addEventListener('change', renderSets);
+  byId('set-date-button').addEventListener('click', toggleCalendar);
   byId('set-exercise').addEventListener('change', () => {
     // 種目が変わると前の種目の重量は意味を持たないので消す
     clearFields(['set-weight']);
@@ -481,7 +574,8 @@ async function mount(container) {
   stopEditing();
   formRevision++;
   const today = todayString();
-  byId('set-date').value = today;
+  setDate(today);
+  closeCalendar();
   byId('set-bodyweight').checked = false;
   applyBodyweight();
   await reloadExercises();
