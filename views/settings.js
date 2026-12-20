@@ -9,7 +9,7 @@ const SET_ORDERS = [
   { id: 'desc', label: '新しい順' },
 ];
 
-// 履歴カレンダーの週の始まり。履歴画面も同じキーと既定値（月曜）を持つ
+// 記録・履歴カレンダーの週の始まり。カレンダー側も同じキーと既定値（月曜）を持つ
 const WEEK_START_KEY = 'owa-week-start';
 const WEEK_STARTS = [
   { id: 'mon', label: '月曜' },
@@ -131,7 +131,7 @@ function mount(container) {
     el('section', { class: 'pref' },
       el('h2', { text: 'カレンダーの週の始まり' }),
       el('div', { class: 'pref-choices', role: 'group', 'aria-label': 'カレンダーの週の始まり' }, ...WEEK_STARTS.map(weekStartChoice)),
-      el('p', { class: 'pref-hint', text: '履歴のカレンダーに適用します。既定は月曜はじまりです。' }),
+      el('p', { class: 'pref-hint', text: '記録と履歴のカレンダーに適用します。既定は月曜はじまりです。' }),
     ),
     el('p', { class: 'pref-hint', text: '設定はこの端末のブラウザに保存されます。' }),
   );
