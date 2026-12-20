@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   bestSet,
   calendarWeekdays,
+  dailyBest1RMs,
   estimate1RM,
   exerciseKeptInPart,
   exercisesForPart,
@@ -73,6 +74,22 @@ test('estimate1RM は同じ重量なら回数が増えるほど上がる', () =>
 test('volumeOf は重量×回数の合計を四捨五入する', () => {
   assert.equal(volumeOf([set(100, 5), set(50.5, 3)]), 652); // 500 + 151.5
   assert.equal(volumeOf([]), 0);
+});
+
+test('dailyBest1RMs は日ごとの1RMベストを古い順に返し、体重不明の自重を除く', () => {
+  const sets = [
+    { date: '2026-11-02', weight: 100, reps: 5 },
+    { date: '2026-11-01', weight: 80, reps: 5 },
+    { date: '2026-11-01', weight: 90, reps: 3 },
+    { date: '2026-11-03', bodyweight: true, weight: 0, reps: 5 },
+    { date: '2026-11-03', bodyweight: true, weight: 0, reps: 5, bodyweightKg: 70 },
+  ];
+  assert.deepEqual(dailyBest1RMs(sets), [
+    { date: '2026-11-01', value: 96.8 },
+    { date: '2026-11-02', value: 112.5 },
+    { date: '2026-11-03', value: 78.8 },
+  ]);
+  assert.deepEqual(dailyBest1RMs([]), []);
 });
 
 test('bestSet は丸めた1RMで比べる', () => {

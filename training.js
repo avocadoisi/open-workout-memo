@@ -81,6 +81,20 @@ export function rmText(set) {
   return `1RM ${rmValue(set)}`;
 }
 
+// 日ごとの推定1RMベスト（その日の最大値）を日付の古い順に返す
+// 体重が分からない自重セットは1RMを出せないので除く
+export function dailyBest1RMs(sets) {
+  const best = new Map();
+  for (const set of sets) {
+    if (set.bodyweight && !Number.isFinite(set.bodyweightKg)) continue;
+    const value = estimate1RM(loadOf(set), set.reps);
+    if (!best.has(set.date) || value > best.get(set.date)) best.set(set.date, value);
+  }
+  return [...best.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([date, value]) => ({ date, value }));
+}
+
 // 1セットの表示。自重は数値の代わりに「自重」
 export function setSummary(set) {
   return set.bodyweight

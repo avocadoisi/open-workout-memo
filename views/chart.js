@@ -1,5 +1,6 @@
 import { getAll } from '../db.js';
 import { el, option } from '../dom.js';
+import { chartOptions, dateLabel, withAlpha } from '../charting.js';
 import { icon } from '../icons.js';
 import { lastSelection, rememberSelection } from '../prefs.js';
 import { estimate1RM, loadOf, mostTrainedExercise, sortByTrainingDays, sortParts } from '../training.js';
@@ -29,14 +30,6 @@ const CSS = `
 
 const pad2 = (value) => String(value).padStart(2, '0');
 
-// canvas は CSS 変数を使えないので、色はパレットから読む
-const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-
-function withAlpha(hex, alpha) {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
-}
-
 // days 日前の日付。日付文字列同士の比較で期間を切るため、タイムゾーンに依存させない
 function cutoffString(days) {
   const date = new Date();
@@ -44,52 +37,10 @@ function cutoffString(days) {
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
 
-function dateLabel(date) {
-  return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
-}
-
 function toPoints(map) {
   return [...map.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([date, value]) => ({ date, value }));
-}
-
-function chartOptions(unit, kind) {
-  const palette = { line: cssVar('--gb-orange'), grid: cssVar('--gb-bg2'), axis: cssVar('--gb-bg3'), text: cssVar('--gb-fg4') };
-  const axisFont = { size: 10 };
-  return {
-    colors: palette,
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: false, // 期間・種目を変えると点数が変わり、線が飛んで見えるため動かさない
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: cssVar('--gb-fg1'),
-          titleColor: cssVar('--gb-bg0'),
-          bodyColor: cssVar('--gb-bg0'),
-          padding: 8,
-          displayColors: false,
-          callbacks: { label: (item) => `${item.parsed.y.toFixed(1).replace(/\.0$/, '')} ${unit}` },
-        },
-      },
-      scales: {
-        x: {
-          grid: { display: false },
-          border: { color: palette.axis },
-          ticks: { color: palette.text, maxTicksLimit: 5, font: axisFont },
-        },
-        y: {
-          beginAtZero: kind === 'bar',
-          grid: { color: palette.grid, drawTicks: false },
-          border: { display: false },
-          ticks: { color: palette.text, maxTicksLimit: 4, font: axisFont },
-        },
-      },
-    },
-  };
 }
 
 function buildSection(title, selectLabels) {
