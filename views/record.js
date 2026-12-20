@@ -380,18 +380,20 @@ function buildExportCard(date, groups, historySets) {
   const shown = new Set();
   let total = 0;
   for (const group of groups) {
-    card.append(
-      el('h3', {}, ...groupTitle(group)),
-      el('div', { class: 'export-table' }, setTable(group.sets, { head: '重量' })),
-    );
+    card.append(el('h3', {}, ...groupTitle(group)));
+    const table = el('div', { class: 'export-table' }, setTable(group.sets, { head: '重量' }));
     const exerciseId = group.sets[0].exerciseId;
+    let trend = null;
     if (!shown.has(exerciseId)) {
       shown.add(exerciseId);
-      const trend = buildExerciseTrend(group, date, historySets);
-      if (trend) {
-        card.append(trend.node);
-        if (trend.canvas) charts.push(trend);
-      }
+      trend = buildExerciseTrend(group, date, historySets);
+    }
+    if (trend) {
+      // セット内容の右に空きがあるので、グラフをそこへ並べて画像を縦長にしない
+      card.append(el('div', { class: 'export-body' }, table, trend.node));
+      if (trend.canvas) charts.push(trend);
+    } else {
+      card.append(table);
     }
     total += group.sets.length;
   }
