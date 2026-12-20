@@ -388,6 +388,32 @@ button:active {
   font-size: 0.8rem;
 }
 
+/* 記録フォームで選んでいる種目の1RM推移プレビュー */
+.set-preview {
+  padding: 0.5rem 0.6rem;
+  background: var(--gb-bg0-hard);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.set-preview-title {
+  margin: 0 0 0.25rem;
+  color: var(--fg-soft);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.set-preview-box {
+  position: relative;
+  height: 120px;
+}
+
+.set-preview-empty {
+  margin: 0;
+  color: var(--fg-soft);
+  font-size: 0.8rem;
+}
+
 /* 見出しの文字・種目変更・並び替えを同じ行に置く。狭い画面では折り返す */
 .group h3 {
   display: flex;
@@ -869,6 +895,60 @@ li button {
   margin: 0 0 8px;
   color: var(--accent);
   font-weight: 700;
+}
+
+.export-chart {
+  margin: 0.5rem 0 0.25rem;
+}
+
+.export-chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.15rem;
+}
+
+.export-chart-title {
+  color: var(--fg-soft);
+  font-size: 0.75rem;
+}
+
+.export-chart-legend {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  color: var(--fg-soft);
+  font-size: 0.7rem;
+}
+
+.export-chart-legend span::before {
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-right: 0.2rem;
+  border-radius: 50%;
+  content: '';
+  vertical-align: middle;
+}
+
+.export-chart-legend .is-past::before {
+  background: var(--gb-fg4);
+}
+
+.export-chart-legend .is-current::before {
+  background: var(--accent);
+}
+
+.export-chart-box {
+  position: relative;
+  height: 120px;
+}
+
+.export-chart-empty {
+  margin: 0;
+  color: var(--fg-soft);
+  font-size: 0.8rem;
 }
 
 #status {
