@@ -1,7 +1,7 @@
 import { getAll } from '../db.js';
 import { el, option, setTable } from '../dom.js';
 import { buildCalendarGrid, buildCalendarNav, calendarYears, dateKey, monthPrefix } from '../calendar.js';
-import { chartOptions, dateLabel, withAlpha } from '../charting.js';
+import { mountRmChart } from '../charting.js';
 import { bestSet, dailyBest1RMs, exerciseKeptInPart, exercisesForPart, formatDate, groupSets, groupTitle, orderKey, rmText, setSummary, sortByTrainingDays, sortParts, todayString, volumeOf } from '../training.js';
 
 export const view = { id: 'history', label: '履歴', mount };
@@ -289,30 +289,6 @@ function render() {
   detailSection.replaceWith(next);
   detailSection = next;
   if (chart) rmChart = mountRmChart(chart.canvas, chart.points);
-}
-
-function mountRmChart(canvas, points) {
-  const Chart = window.Chart;
-  Chart.defaults.font.family = 'system-ui, -apple-system, "Hiragino Sans", sans-serif';
-  const { colors, options } = chartOptions('kg', 'line');
-  return new Chart(canvas, {
-    type: 'line',
-    data: {
-      labels: points.map((point) => dateLabel(point.date)),
-      datasets: [{
-        data: points.map((point) => point.value),
-        borderColor: colors.line,
-        backgroundColor: withAlpha(colors.line, 0.12),
-        fill: true,
-        borderWidth: 2,
-        pointBackgroundColor: colors.line,
-        pointRadius: points.length > 60 ? 0 : 3,
-        pointHoverRadius: 5,
-        tension: 0.25,
-      }],
-    },
-    options,
-  });
 }
 
 async function changeMonth(delta) {

@@ -2,6 +2,7 @@ import { getAll, put, putMany, remove } from '../db.js';
 import { byId, el, iconButton, option, setStatus, setTable } from '../dom.js';
 import {
   formatDate,
+  dailyBest1RMs,
   groupSets,
   groupStats,
   groupTitle,
@@ -18,6 +19,7 @@ import {
   weightText,
 } from '../training.js';
 import { icon } from '../icons.js';
+import { mountRmChart } from '../charting.js';
 import { lastSelection, rememberSelection } from '../prefs.js';
 import { buildCalendarGrid, buildCalendarNav, calendarYears, monthOf } from '../calendar.js';
 import { insertAfter, moveItem, orderForSave, persistSetOrder } from './order.js';
@@ -49,6 +51,8 @@ let formRevision = 0;
 let calendarYear = 0;
 let calendarMonth = 0;
 let calendarOpen = false;
+// 記録フォームで選んでいる種目の1RM推移プレビュー
+let previewChart = null;
 
 function setDate(date) {
   byId('set-date').value = date;
@@ -151,6 +155,7 @@ function buildForm() {
             title: 'この種目の履歴',
           }, icon('chart')),
         )),
+      el('div', { id: 'set-preview', class: 'set-preview', hidden: '' }),
       el('label', {}, '重量 (kg)',
         el('input', { type: 'number', id: 'set-weight', min: '0', step: 'any', inputmode: 'decimal', required: '' })),
       el('label', { class: 'set-bodyweight' },
@@ -165,6 +170,34 @@ function buildForm() {
       ),
     ),
   );
+}
+
+function renderExercisePreview() {
+  const host = byId('set-preview');
+  if (!host) return;
+  const exerciseId = byId('set-exercise').value;
+  previewChart?.destroy();
+  previewChart = null;
+  if (!exerciseId) {
+    host.hidden = true;
+    host.replaceChildren();
+    return;
+  }
+  const name = exercises.find((exercise) => exercise.id === exerciseId)?.name ?? '種目';
+  const points = dailyBest1RMs(allSets.filter((set) => set.exerciseId === exerciseId));
+  host.hidden = false;
+  host.replaceChildren(el('h3', { class: 'set-preview-title', text: `${name} の1RM換算の推移` }));
+  if (points.length === 0) {
+    host.append(el('p', { class: 'set-preview-empty', text: '記録がありません' }));
+    return;
+  }
+  if (typeof window.Chart !== 'function') {
+    host.append(el('p', { class: 'set-preview-empty', text: 'グラフを描画できませんでした' }));
+    return;
+  }
+  const canvas = el('canvas', { 'aria-label': `${name} の1RM換算の推移` });
+  host.append(el('div', { class: 'set-preview-box' }, canvas));
+  previewChart = mountRmChart(canvas, points);
 }
 
 function buildList() {
@@ -306,27 +339,65 @@ async function renderSets() {
   }
   displayGroups = groups;
   list.replaceChildren(...groups.map((group, index) => buildGroup(group, index)));
+  renderExercisePreview();
   // カレンダーを開いたままセットを増減したときも、記録のドットを追従させる
   if (calendarOpen) renderCalendar();
 }
 
-function buildExportCard(date, groups) {
+function buildExerciseTrend(group, date, historySets) {
+  const exerciseId = group.sets[0].exerciseId;
+  const past = dailyBest1RMs(historySets.filter((set) => set.exerciseId === exerciseId && set.date < date));
+  const current = dailyBest1RMs(historySets.filter((set) => set.exerciseId === exerciseId && set.date === date))[0] ?? null;
+  if (past.length === 0 && !current) return null;
+
+  const legend = el('div', { class: 'export-chart-legend' });
+  if (past.length > 0) legend.append(el('span', { class: 'is-past', text: '過去' }));
+  if (current) legend.append(el('span', { class: 'is-current', text: '今回' }));
+  const node = el('div', { class: 'export-chart' },
+    el('div', { class: 'export-chart-head' },
+      el('span', { class: 'export-chart-title', text: '1RM換算の推移' }),
+      legend,
+    ),
+    el('div', { class: 'export-chart-box' }),
+  );
+  const box = node.lastElementChild;
+  if (typeof window.Chart !== 'function') {
+    box.append(el('p', { class: 'export-chart-empty', text: 'グラフを描画できませんでした' }));
+    return { node, canvas: null };
+  }
+  const canvas = el('canvas', { 'aria-label': `${group.name} の1RM換算の推移` });
+  box.append(canvas);
+  return { node, canvas, past, current };
+}
+
+function buildExportCard(date, groups, historySets) {
   const card = el('div', { class: 'export-card' }, el('h2', { text: `トレーニング記録 ${date}` }));
 
   const parts = partSummary(groups);
   if (parts) card.append(el('p', { class: 'export-parts', text: `部位 ${parts}` }));
 
+  const charts = [];
+  const shown = new Set();
   let total = 0;
   for (const group of groups) {
     card.append(
       el('h3', {}, ...groupTitle(group)),
       el('div', { class: 'export-table' }, setTable(group.sets, { head: '重量' })),
     );
+    const exerciseId = group.sets[0].exerciseId;
+    if (!shown.has(exerciseId)) {
+      shown.add(exerciseId);
+      const trend = buildExerciseTrend(group, date, historySets);
+      if (trend) {
+        card.append(trend.node);
+        if (trend.canvas) charts.push(trend);
+      }
+    }
     total += group.sets.length;
   }
 
   card.append(el('p', { text: `合計 ${total} セット・ボリューム ${volumeOf(groups.flatMap((group) => group.sets))} kg` }));
-  return card;
+  return { card, charts };
 }
 
 function fillPartOptions() {
@@ -378,6 +449,7 @@ async function startEditing(set) {
   if (revision !== formRevision) return;
   byId('set-part').value = exercises.find((e) => e.id === set.exerciseId)?.bodyPart ?? '';
   fillExerciseOptions(set.exerciseId);
+  renderExercisePreview();
   byId('set-bodyweight').checked = Boolean(set.bodyweight);
   applyBodyweight();
   if (!set.bodyweight) byId('set-weight').value = String(set.weight);
@@ -523,12 +595,14 @@ function wireEvents() {
     // 種目が変わると前の種目の重量は意味を持たないので消す
     clearFields(['set-weight']);
     rememberSelection('record', { exerciseId: byId('set-exercise').value });
+    renderExercisePreview();
   });
   byId('set-part').addEventListener('change', () => {
     // 部位の変更で種目が切り替わったときも重量を消す
     const previous = byId('set-exercise').value;
     fillExerciseOptions();
     if (byId('set-exercise').value !== previous) clearFields(['set-weight']);
+    renderExercisePreview();
   });
 
   byId('exercise-history').addEventListener('click', () => {
@@ -542,7 +616,8 @@ function wireEvents() {
       setStatus('日付を選んでください', true);
       return;
     }
-    const sets = (await getAll('workoutSet')).filter((set) => set.date === date);
+    const all = await getAll('workoutSet');
+    const sets = all.filter((set) => set.date === date);
     if (sets.length === 0) {
       setStatus('この日の記録がないため画像化できません', true);
       return;
@@ -552,9 +627,13 @@ function wireEvents() {
       return;
     }
 
-    const card = buildExportCard(date, groupSets(sets, exercises));
+    const { card, charts } = buildExportCard(date, groupSets(sets, exercises), all);
     document.body.append(card);
+    const mounted = [];
     try {
+      for (const trend of charts) mounted.push(mountRmChart(trend.canvas, trend.past, { current: trend.current }));
+      // Chart.js がカード幅に合わせて描き終えてから画像化する
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const canvas = await window.html2canvas(card, { backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(), scale: 2 });
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       const url = URL.createObjectURL(blob);
@@ -567,12 +646,15 @@ function wireEvents() {
     } catch (error) {
       setStatus(`画像の作成に失敗しました: ${error.message}`, true);
     } finally {
+      for (const chart of mounted) chart.destroy();
       card.remove();
     }
   });
 }
 
 async function mount(container) {
+  previewChart?.destroy();
+  previewChart = null;
   container.append(buildForm(), buildList());
   // 画面を作り直したら編集状態も捨てる。前の画面の編集開始処理も無効にする
   stopEditing();

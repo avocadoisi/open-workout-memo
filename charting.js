@@ -2,6 +2,7 @@
 
 // canvas は CSS 変数を使えないので、色はパレットから読む
 const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const FONT = 'system-ui, -apple-system, "Hiragino Sans", sans-serif';
 
 export function withAlpha(hex, alpha) {
   const n = parseInt(hex.slice(1), 16);
@@ -48,4 +49,69 @@ export function chartOptions(unit, kind) {
       },
     },
   };
+}
+
+// 履歴・記録・保存画像で共通の小型1RMグラフ。
+// current を渡すと、過去の推移と今回の点を別のデータセットにして見た目を分ける。
+export function mountRmChart(canvas, points, { current = null } = {}) {
+  const Chart = window.Chart;
+  Chart.defaults.font.family = FONT;
+  const { colors, options } = chartOptions('kg', 'line');
+  if (!current) {
+    return new Chart(canvas, {
+      type: 'line',
+      data: {
+        labels: points.map((point) => dateLabel(point.date)),
+        datasets: [{
+          data: points.map((point) => point.value),
+          borderColor: colors.line,
+          backgroundColor: withAlpha(colors.line, 0.12),
+          fill: true,
+          borderWidth: 2,
+          pointBackgroundColor: colors.line,
+          pointRadius: points.length > 60 ? 0 : 3,
+          pointHoverRadius: 5,
+          tension: 0.25,
+        }],
+      },
+      options,
+    });
+  }
+
+  const muted = cssVar('--gb-fg4');
+  const cardBg = cssVar('--gb-bg0');
+  const labels = [...points.map((point) => dateLabel(point.date)), dateLabel(current.date)];
+  return new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: '過去',
+          data: [...points.map((point) => point.value), null],
+          borderColor: muted,
+          backgroundColor: withAlpha(muted, 0.08),
+          fill: true,
+          borderWidth: 2,
+          pointBackgroundColor: muted,
+          pointBorderColor: muted,
+          pointRadius: points.length > 60 ? 0 : 2.5,
+          pointHoverRadius: 4,
+          tension: 0.25,
+          spanGaps: false,
+        },
+        {
+          label: '今回',
+          data: [...points.map(() => null), current.value],
+          showLine: false,
+          pointBackgroundColor: colors.line,
+          pointBorderColor: cardBg,
+          pointBorderWidth: 2,
+          pointRadius: 6,
+          pointHoverRadius: 7,
+        },
+      ],
+    },
+    options,
+  });
 }
