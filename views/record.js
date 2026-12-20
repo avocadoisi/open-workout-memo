@@ -78,6 +78,10 @@ function renderCalendar() {
         calendarYear = year;
         renderCalendar();
       },
+      onMonth: (month) => {
+        calendarMonth = month;
+        renderCalendar();
+      },
       onToday: () => chooseDate(todayString()),
     }),
     buildCalendarGrid({

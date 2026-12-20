@@ -28,19 +28,22 @@ export function calendarYears(sets, currentYear, shownYear) {
 }
 
 // 年・月の移動と今日へ戻るボタン
-export function buildCalendarNav({ year, month, years, onPrev, onNext, onYear, onToday }) {
+export function buildCalendarNav({ year, month, years, onPrev, onNext, onYear, onMonth, onToday }) {
   const yearSelect = el('select', {
     class: 'cal-year',
     'aria-label': '年',
     onchange: (event) => onYear(Number(event.target.value)),
   }, ...years.map((value) => option(String(value), `${value}年`)));
   yearSelect.value = String(year);
+  const monthSelect = el('select', {
+    class: 'cal-month-select',
+    'aria-label': '月',
+    onchange: (event) => onMonth(Number(event.target.value)),
+  }, ...Array.from({ length: 12 }, (_, value) => option(String(value), `${value + 1}月`)));
+  monthSelect.value = String(month);
   return el('div', { class: 'cal-nav' },
     iconButton('left', '前月', onPrev),
-    el('div', { class: 'cal-month' },
-      yearSelect,
-      el('span', { text: `${month + 1}月` }),
-    ),
+    el('div', { class: 'cal-month' }, yearSelect, monthSelect),
     iconButton('right', '翌月', onNext),
     iconButton('calendar', '今日', onToday),
   );
