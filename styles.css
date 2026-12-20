@@ -701,7 +701,8 @@ button:active {
   font-weight: 700;
 }
 
-.cal-year {
+.cal-year,
+.cal-month-select {
   width: auto;
   padding: 0.2rem 0.3rem;
   font-size: 0.875rem;

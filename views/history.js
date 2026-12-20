@@ -227,6 +227,7 @@ function render() {
     onPrev: () => changeMonth(-1),
     onNext: () => changeMonth(1),
     onYear: changeYear,
+    onMonth: changeMonthTo,
     onToday: goToday,
   });
   nextNav.hidden = state.mode !== 'calendar';
@@ -269,6 +270,16 @@ async function changeMonth(delta) {
 
 async function changeYear(year) {
   state.year = year;
+  const today = todayString();
+  state.selected = today.startsWith(monthPrefix(state.year, state.month))
+    ? today
+    : dateKey(state.year, state.month, 1);
+  render();
+}
+
+async function changeMonthTo(month) {
+  state.month = month;
+  await load();
   const today = todayString();
   state.selected = today.startsWith(monthPrefix(state.year, state.month))
     ? today
