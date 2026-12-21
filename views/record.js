@@ -20,7 +20,7 @@ import {
 } from '../training.js';
 import { icon } from '../icons.js';
 import { mountRmChart } from '../charting.js';
-import { lastSelection, rememberSelection } from '../prefs.js';
+import { clearRecordDraft, lastSelection, loadRecordDraft, recordDraftHasInput, rememberSelection, saveRecordDraft } from '../prefs.js';
 import { buildCalendarGrid, buildCalendarNav, calendarYears, monthOf } from '../calendar.js';
 import { insertAfter, moveItem, orderForSave, persistSetOrder } from './order.js';
 // 並び順の設定キーは views/settings.js と共有する（prefs.js を介さない）
@@ -63,6 +63,51 @@ function closeCalendar() {
   calendarOpen = false;
   byId('set-calendar').hidden = true;
   byId('set-date-button').setAttribute('aria-expanded', 'false');
+}
+
+// 入力途中のフォームを下書きとして残す。中身が空なら下書きを消す
+function currentDraft() {
+  return {
+    date: byId('set-date').value,
+    part: byId('set-part').value,
+    exerciseId: byId('set-exercise').value,
+    bodyweight: byId('set-bodyweight').checked,
+    weight: byId('set-weight').value,
+    reps: byId('set-reps').value,
+    memo: byId('set-memo').value,
+    editingId,
+  };
+}
+
+function persistDraft() {
+  const draft = currentDraft();
+  if (recordDraftHasInput(draft)) saveRecordDraft(draft);
+  else clearRecordDraft();
+}
+
+function restoreDraft() {
+  const draft = loadRecordDraft();
+  if (!recordDraftHasInput(draft)) return;
+  setDate(draft.date);
+  const part = byId('set-part');
+  part.value = [...part.options].some((item) => item.value === draft.part) ? draft.part : '';
+  fillExerciseOptions(draft.exerciseId);
+  const exercise = byId('set-exercise');
+  if ([...exercise.options].some((item) => item.value === draft.exerciseId)) exercise.value = draft.exerciseId;
+  byId('set-bodyweight').checked = draft.bodyweight;
+  applyBodyweight();
+  if (!draft.bodyweight) byId('set-weight').value = draft.weight;
+  byId('set-reps').value = draft.reps;
+  byId('set-memo').value = draft.memo;
+  if (draft.editingId) {
+    const editing = allSets.find((set) => set.id === draft.editingId);
+    if (editing) {
+      editingId = editing.id;
+      editingOrder = editing.order;
+      byId('set-submit').textContent = '更新';
+      byId('set-cancel').hidden = false;
+    }
+  }
 }
 
 function renderCalendar() {
@@ -108,6 +153,7 @@ function shiftCalendarMonth(delta) {
 function chooseDate(date) {
   setDate(date);
   closeCalendar();
+  persistDraft();
   renderSets();
 }
 
@@ -438,6 +484,7 @@ async function reloadExercises() {
 
 async function startEditing(set) {
   const revision = ++formRevision;
+  clearRecordDraft();
   editingId = set.id;
   editingOrder = set.order;
   setDate(set.date);
@@ -523,6 +570,9 @@ function clearFields(ids) {
 }
 
 function wireEvents() {
+  // 入力のたびに下書きを更新し、画面を離れても開き直せるようにする
+  byId('set-form').addEventListener('input', persistDraft);
+  byId('set-form').addEventListener('change', persistDraft);
   byId('set-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const date = byId('set-date').value;
@@ -571,6 +621,7 @@ function wireEvents() {
     // 保存待ちの間にコピーされた入力を消さない
     if (revision === formRevision) {
       stopEditing();
+      clearRecordDraft();
       // 同じ重量・同じ自重で続けて記録する導線を優先し、回数とメモだけ消す
       clearFields(['set-reps', 'set-memo']);
     }
@@ -584,6 +635,7 @@ function wireEvents() {
 
   byId('set-cancel').addEventListener('click', () => {
     stopEditing();
+    clearRecordDraft();
     byId('set-bodyweight').checked = false;
     applyBodyweight();
     clearFields(['set-weight', 'set-reps', 'set-memo']);
@@ -667,6 +719,7 @@ async function mount(container) {
   byId('set-bodyweight').checked = false;
   applyBodyweight();
   await reloadExercises();
+  restoreDraft();
   wireEvents();
   await renderSets();
 }

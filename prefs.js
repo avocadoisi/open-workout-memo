@@ -57,3 +57,57 @@ export function rememberSelection(view, selection) {
     // 保存できなくても画面は使えるので、選択の記憶だけあきらめる
   }
 }
+
+// 記録フォームの入力途中を残す下書き。1件だけ持ち、保存・キャンセルで消す
+const RECORD_DRAFT_KEY = 'owa-record-draft';
+
+function draftText(value) {
+  return typeof value === 'string' ? value : '';
+}
+
+export function normalizeRecordDraft(value) {
+  if (!value || typeof value !== 'object') return null;
+  if (typeof value.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.date)) return null;
+  return {
+    date: value.date,
+    part: draftText(value.part),
+    exerciseId: draftText(value.exerciseId),
+    bodyweight: value.bodyweight === true,
+    weight: draftText(value.weight),
+    reps: draftText(value.reps),
+    memo: draftText(value.memo),
+    editingId: typeof value.editingId === 'string' && value.editingId ? value.editingId : null,
+  };
+}
+
+export function recordDraftHasInput(draft) {
+  if (!draft) return false;
+  return Boolean(draft.bodyweight || draft.weight.trim() || draft.reps.trim() || draft.memo.trim());
+}
+
+export function loadRecordDraft() {
+  try {
+    return normalizeRecordDraft(JSON.parse(localStorage.getItem(RECORD_DRAFT_KEY) ?? 'null'));
+  } catch {
+    // 壊れた下書きは無いものとして扱う（通常の記録画面を開くだけ）
+    return null;
+  }
+}
+
+export function saveRecordDraft(draft) {
+  const clean = normalizeRecordDraft(draft);
+  if (!clean) return;
+  try {
+    localStorage.setItem(RECORD_DRAFT_KEY, JSON.stringify(clean));
+  } catch {
+    // 保存できなくても画面は使えるので、下書きだけあきらめる
+  }
+}
+
+export function clearRecordDraft() {
+  try {
+    localStorage.removeItem(RECORD_DRAFT_KEY);
+  } catch {
+    // 下書きが消せなくても記録操作は続けられる
+  }
+}
