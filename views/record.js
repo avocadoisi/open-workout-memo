@@ -3,6 +3,7 @@ import { byId, el, iconButton, option, setStatus, setTable } from '../dom.js';
 import {
   formatDate,
   dailyBest1RMs,
+  dailyVolumes,
   groupSets,
   groupStats,
   groupTitle,
@@ -19,7 +20,7 @@ import {
   weightText,
 } from '../training.js';
 import { icon } from '../icons.js';
-import { mountRmChart } from '../charting.js';
+import { mountRmChart, mountVolumeChart } from '../charting.js';
 import { clearRecordDraft, lastSelection, loadRecordDraft, recordDraftHasInput, rememberSelection, saveRecordDraft } from '../prefs.js';
 import { buildCalendarGrid, buildCalendarNav, calendarYears, monthOf } from '../calendar.js';
 import { insertAfter, moveItem, orderForSave, persistSetOrder } from './order.js';
@@ -51,8 +52,9 @@ let formRevision = 0;
 let calendarYear = 0;
 let calendarMonth = 0;
 let calendarOpen = false;
-// 記録フォームで選んでいる種目の1RM推移プレビュー
+// 記録フォームで選んでいる種目の推移プレビュー（1RM換算 / ボリューム）
 let previewChart = null;
+let previewMode = 'rm';
 
 function setDate(date) {
   byId('set-date').value = date;
@@ -218,6 +220,11 @@ function buildForm() {
   );
 }
 
+const PREVIEW_MODES = [
+  { id: 'rm', label: '1RM換算' },
+  { id: 'volume', label: 'ボリューム' },
+];
+
 function renderExercisePreview() {
   const host = byId('set-preview');
   if (!host) return;
@@ -230,9 +237,30 @@ function renderExercisePreview() {
     return;
   }
   const name = exercises.find((exercise) => exercise.id === exerciseId)?.name ?? '種目';
-  const points = dailyBest1RMs(allSets.filter((set) => set.exerciseId === exerciseId));
+  const sets = allSets.filter((set) => set.exerciseId === exerciseId);
+  const mode = PREVIEW_MODES.find((item) => item.id === previewMode) ?? PREVIEW_MODES[0];
+  const title = `${name} の${mode.label}の推移`;
+  const points = mode.id === 'rm' ? dailyBest1RMs(sets) : dailyVolumes(sets);
+  const modes = el('div', { class: 'set-preview-modes', role: 'group', 'aria-label': 'プレビューの表示' },
+    ...PREVIEW_MODES.map((item) => el('button', {
+      type: 'button',
+      class: 'set-preview-mode',
+      'data-preview-mode': item.id,
+      'aria-pressed': String(item.id === mode.id),
+      text: item.label,
+      onclick: () => {
+        if (previewMode === item.id) return;
+        previewMode = item.id;
+        renderExercisePreview();
+        host.querySelector(`[data-preview-mode="${item.id}"]`)?.focus();
+      },
+    })),
+  );
   host.hidden = false;
-  host.replaceChildren(el('h3', { class: 'set-preview-title', text: `${name} の1RM換算の推移` }));
+  host.replaceChildren(el('div', { class: 'set-preview-head' },
+    el('h3', { class: 'set-preview-title', text: title }),
+    modes,
+  ));
   if (points.length === 0) {
     host.append(el('p', { class: 'set-preview-empty', text: '記録がありません' }));
     return;
@@ -241,9 +269,9 @@ function renderExercisePreview() {
     host.append(el('p', { class: 'set-preview-empty', text: 'グラフを描画できませんでした' }));
     return;
   }
-  const canvas = el('canvas', { 'aria-label': `${name} の1RM換算の推移` });
+  const canvas = el('canvas', { 'aria-label': title });
   host.append(el('div', { class: 'set-preview-box' }, canvas));
-  previewChart = mountRmChart(canvas, points);
+  previewChart = mode.id === 'rm' ? mountRmChart(canvas, points) : mountVolumeChart(canvas, points);
 }
 
 function buildList() {

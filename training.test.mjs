@@ -5,6 +5,7 @@ import {
   bestSet,
   calendarWeekdays,
   dailyBest1RMs,
+  dailyVolumes,
   estimate1RM,
   exerciseKeptInPart,
   exercisesForPart,
@@ -90,6 +91,23 @@ test('dailyBest1RMs は日ごとの1RMベストを古い順に返し、体重不
     { date: '2026-11-03', value: 78.8 },
   ]);
   assert.deepEqual(dailyBest1RMs([]), []);
+});
+
+test('dailyVolumes は日ごとのボリューム合計を古い順に返し、体重不明の自重は 0 として残す', () => {
+  const sets = [
+    { date: '2026-11-02', weight: 100, reps: 5 },
+    { date: '2026-11-01', weight: 80, reps: 5 },
+    { date: '2026-11-01', weight: 90, reps: 3 },
+    { date: '2026-11-03', bodyweight: true, weight: 0, reps: 5 },
+    { date: '2026-11-04', bodyweight: true, weight: 0, reps: 5, bodyweightKg: 70 },
+  ];
+  assert.deepEqual(dailyVolumes(sets), [
+    { date: '2026-11-01', value: 670 },
+    { date: '2026-11-02', value: 500 },
+    { date: '2026-11-03', value: 0 },
+    { date: '2026-11-04', value: 350 },
+  ]);
+  assert.deepEqual(dailyVolumes([]), []);
 });
 
 test('bestSet は丸めた1RMで比べる', () => {
