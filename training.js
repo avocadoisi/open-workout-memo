@@ -95,6 +95,19 @@ export function dailyBest1RMs(sets) {
     .map(([date, value]) => ({ date, value }));
 }
 
+// 日ごとの総ボリューム（重量 × 回数の合計）を日付の古い順に返す
+// 自重は体重が分かる場合だけ数え、不明なら 0 として日付は残す（グラフ画面と同じ扱い）
+export function dailyVolumes(sets) {
+  const totals = new Map();
+  for (const set of sets) {
+    const value = loadOf(set) * set.reps;
+    totals.set(set.date, (totals.get(set.date) ?? 0) + value);
+  }
+  return [...totals.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([date, value]) => ({ date, value: Math.round(value) }));
+}
+
 // 1セットの表示。自重は数値の代わりに「自重」
 export function setSummary(set) {
   return set.bodyweight

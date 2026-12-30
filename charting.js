@@ -115,3 +115,25 @@ export function mountRmChart(canvas, points, { current = null } = {}) {
     options,
   });
 }
+
+// 記録フォームのプレビュー用のボリュームグラフ。1RMの折れ線と区別できるよう棒で描く
+export function mountVolumeChart(canvas, points) {
+  const Chart = window.Chart;
+  Chart.defaults.font.family = FONT;
+  const { colors, options } = chartOptions('kg', 'bar');
+  return new Chart(canvas, {
+    type: 'bar',
+    data: {
+      labels: points.map((point) => dateLabel(point.date)),
+      datasets: [{
+        data: points.map((point) => point.value),
+        backgroundColor: colors.line,
+        borderColor: colors.line,
+        borderWidth: 0,
+        borderRadius: 3,
+        maxBarThickness: 20,
+      }],
+    },
+    options,
+  });
+}
